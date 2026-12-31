@@ -3,6 +3,7 @@
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tests/knee_pose_stress.py
 Append -- --trial for work/mmd/knee/ring{0,1,2}.blend. Pass --dense to
 include small shin torsion checks and a sequence of planted foot squats.
+Use --static to check the 0.4 fixtures without replacing the 0.3 results.
 """
 from itertools import combinations
 import json
@@ -287,13 +288,19 @@ if __name__ == '__main__':
     assert bpy.app.background and not bpy.context.preferences.filepaths.use_scripts_auto_execute
     trial = '--' in sys.argv and '--trial' in sys.argv[sys.argv.index('--')+1:]
     dense = '--' in sys.argv and '--dense' in sys.argv[sys.argv.index('--')+1:]
+    static = '--' in sys.argv and '--static' in sys.argv[sys.argv.index('--')+1:]
+    assert not (static and trial)
     result = dict(blender=bpy.app.version_string, autoexec=False, trial=trial, dense=dense,
-                  models={}, failures=[])
+                  static=static, models={}, failures=[])
     for index, name in enumerate(MODELS):
-        file = PRIVATE / 'knee' / f'ring{index}.blend' if trial else DATA / '绑定结果' / (name + '.blend')
+        folder = DATA / ('静态服装' if static else '绑定结果')
+        file = PRIVATE / 'knee' / f'ring{index}.blend' if trial else folder / (name + '.blend')
         result['models'][name] = check(file, name, result['failures'], dense)
+        if static:
+            import hashlib
+            result['models'][name]['sha256'] = hashlib.sha256(file.read_bytes()).hexdigest()
     OUT.mkdir(parents=True, exist_ok=True)
-    report_file = OUT / ('trial.json' if trial else 'saved.json')
+    report_file = OUT / ('static.json' if static else 'trial.json' if trial else 'saved.json')
     report_file.write_text(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2), encoding='utf8')
     print('REPORT', report_file, flush=True)
     assert not result['failures'], result['failures']

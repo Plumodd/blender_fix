@@ -160,6 +160,7 @@ def bind_guard(source):
         raise AssertionError("A live armature must block rebuilding")
     mod.show_viewport = False
     ctx.scene.cf_settings.mode = 'AUTO'
+    ctx.scene.cf_settings.static_clothes = False
     ctx.scene.cf_settings.knee_rings = True
     assert bpy.ops.character_fit.build() == {'FINISHED'}
     rig = ctx.active_object

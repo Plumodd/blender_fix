@@ -17,6 +17,7 @@ cf.register()
 ctx = bpy.context
 settings = ctx.scene.cf_settings
 settings.mode = 'KEEP'
+settings.static_clothes = False
 settings.include_selected = True
 source = ctx.active_object
 assert source.name == "studio_A"

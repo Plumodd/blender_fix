@@ -8,7 +8,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-from . import bend, costume, fitting, knee, skin
+from . import bend, costume, fitting, knee, skin, wardrobe
 from .details import add_details
 from .landmarks import detect
 from .rig import generate
@@ -244,17 +244,10 @@ def _eyes(group, rig, bones, coords):
         skin.bind(eye, rig, [{"DEF-CF-eye" + suffix: 1.0}] * len(vertices))
 
 
-def _copy(context, group, source, coords, faces, rows, rig, is_body=False, profile=None, join=False):
-    world = source.matrix_world.copy()
-    dup = source.copy()
-    dup.data = source.data.copy()
-    group.objects.link(dup)
-    dup.name = ("CF · 身体 · " if is_body else "CF · ") + source.name
-    dup.animation_data_clear()
-    dup.constraints.clear()
-    dup.parent = None
-    dup.matrix_world = world
-    dup["cf_result"] = True
+def _copy(context, group, source, coords, faces, rows, rig, is_body=False,
+          profile=None, join=False, stationary=None):
+    dup = wardrobe.local_copy(group, source, "CF · 身体 · " if is_body else "CF · ")
+    wardrobe.clear_marks(dup.data)
     context.view_layer.update()
     points = _points(dup)
     if not is_body and any(k in source.name.lower() for k in ("eyeball", "眼球", "eye.", "eyes")):
@@ -264,14 +257,24 @@ def _copy(context, group, source, coords, faces, rows, rig, is_body=False, profi
     else:
         projected = skin.transfer(coords, faces, rows, points)
     if profile:
+        if stationary is not None:
+            detached = wardrobe.body_priority(dup.data, stationary, profile)
         projected = profile.apply(dup, points, projected, rig)
+        if stationary is not None:
+            knee.preserve_clearance(dup, rig, points, projected, profile, detached)
+    mapping = None
+    if stationary is not None:
+        mapping, points, projected = wardrobe.keep_animated(dup, stationary, points, projected, profile)
+    if profile:
         if join:
             if context.scene.cf_settings.knee_rings:
                 from . import knee_rebuild
                 points, projected = knee_rebuild.rebuild(dup, points, projected, profile, rig)
             rig["cf_joined"] = costume.quadrangulate(dup, points, profile)
-            dup.name = "CF · 服装布线 · " + source.name
+            if stationary is None:
+                dup.name = "CF · 服装布线 · " + source.name
         knee.correct(dup, rig, points, projected, profile)
+    wardrobe.remap_body(dup, rig, mapping)
     skin.bind(dup, rig, projected)
     return dup
 
@@ -285,12 +288,9 @@ def set_result_visible(rig, visible):
             continue
         source.hide_set(True if visible else bool(rig.get("hidden_" + k, False)))
         source.hide_render = True if visible else bool(rig.get("render_" + k, False))
-    for obj in rig.children:
-        if obj.get("cf_result"):
-            obj.hide_set(not visible)
-            obj.hide_render = not visible
     rig.hide_set(not visible)
     rig["cf_visible"] = visible
+    wardrobe.view(rig, bpy.context.view_layer, rendering=True)
 
 
 def build(context, manual=False):
@@ -301,7 +301,8 @@ def build(context, manual=False):
     dressed = method in ("LABELS", "GROUPS")
     join = settings.mode == 'AUTO' and dressed
     template_mode = settings.mode == 'RETOPO' or (settings.mode == 'AUTO'
-                     and not dressed and not costume.prefer_copy(source))
+                     and not dressed and not costume.prefer_copy(source)
+                     and not (settings.static_clothes and wardrobe.marked(source)))
     if any(o.library for o in [source] + parts):
         raise ValueError("请将外部链接网格转为本地副本后再试。")
     if any(m.type == 'MIRROR' and m.show_viewport
@@ -316,6 +317,9 @@ def build(context, manual=False):
         profile = costume.Profile.prepare(source, _points(source),
                     [poly.vertices[:] for poly in source.data.polygons], joints, bones,
                     anonymous=method == "GROUPS")
+    stationary = None
+    if settings.static_clothes:
+        stationary = wardrobe.classify(source, _points(source), joints, profile)
     vectors = {k: Vector(v) for k, v in joints.items()}
     group = _new_group(context, "CF · " + source.name)
     rig, meta = generate(context, vectors, group, fitted_legs=dressed)
@@ -325,6 +329,12 @@ def build(context, manual=False):
     extra = add_details(context, rig, vectors, bones, group,
                         coords=coords if template_mode else None)
     rows = bend.adjust(coords, skin.weights(template, coords, rig, extra), rig)
+    cloth_group = None
+    if stationary is not None or (settings.static_clothes and parts):
+        cloth_group = bpy.data.collections.new("CF · 静态服装")
+        group.children.link(cloth_group)
+    if stationary is not None:
+        wardrobe.detach(cloth_group, rig, source, stationary)
     if template_mode:
         body = _body(group, coords, template)
         skin.bind(body, rig, rows)
@@ -332,11 +342,25 @@ def build(context, manual=False):
             _eyes(group, rig, bones, coords)
     else:
         body = _copy(context, group, source, coords, template["faces"], rows, rig, True,
-                     profile=profile, join=join)
+                     profile=profile, join=join, stationary=stationary)
+        if stationary is not None:
+            # A dressed game mesh often has no continuous surface underneath.
+            # Keep an independent full mannequin for checking the motion.
+            proxy = _body(group, coords, template)
+            proxy.name = "CF · 动作替身 · " + source.name
+            proxy["cf_proxy"] = True
+            proxy.hide_render = True
+            skin.bind(proxy, rig, rows)
+            rig["cf_pose_proxy"] = proxy
     for part in parts:
-        _copy(context, group, part, coords, template["faces"], rows, rig)
+        if settings.static_clothes:
+            wardrobe.detach(cloth_group, rig, part)
+        else:
+            _copy(context, group, part, coords, template["faces"], rows, rig)
     context.view_layer.update()
-    rig["cf_version"] = "0.3.0"
+    from . import bl_info
+    rig["cf_version"] = ".".join(str(v) for v in bl_info["version"])
+    rig["cf_static_clothes"] = bool(settings.static_clothes)
     rig["cf_method"] = method
     rig["cf_manual"] = manual
     rig["cf_body"] = body
@@ -354,12 +378,17 @@ def build(context, manual=False):
     settings.last_rig = rig
     elapsed = perf_counter() - start
     status = f"{len(body.data.polygons):,} 面 · {elapsed:.1f} 秒 · 拟合 P95 为身高 {errors[1]:.2%}"
+    if rig.get("cf_cloth_count"):
+        status += f" · 服装独立静置 {rig['cf_cloth_faces']:,} 面"
+    elif settings.static_clothes and dressed:
+        status += " · 未分出服装，请在原件上选面标记"
     if crossings:
         status += f" · 模板有 {crossings} 对相交面"
     if method == "GROUPS":
         status += " · 已按材质分组推断部件，请检查服饰"
-    if settings.mode == 'AUTO' and not dressed and not template_mode:
+    if settings.mode == 'AUTO' and not dressed and not template_mode and stationary is None:
         status += " · 未识别分层，已保留网格"
     if manual:
         clear_guides(settings)
-    return status, bool(crossings or errors[1] > .01)
+    return status, bool(crossings or errors[1] > .01 or
+                        (settings.static_clothes and dressed and not rig.get("cf_cloth_count")))

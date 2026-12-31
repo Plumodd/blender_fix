@@ -1,4 +1,4 @@
-"""Read-only release audit. Run with py -3 tests/release_check.py [--version 0.3.0].
+"""Read-only release audit. Run with py -3 tests/release_check.py [--version 0.4.0].
 
 No Blender, add-on import, extraction, launcher execution, or network access.
 The offline check examines static references and the report's gallery convention.
@@ -96,6 +96,7 @@ def check_launchers():
     for group, suffix, args in (
         ("GLB", ".glb", session + ' -- --cf-import-glb "%~dpn0.glb"'),
         ("绑定结果", ".blend", '"%~dpn0.blend" ' + session),
+        ("静态服装", ".blend", '"%~dpn0.blend" ' + session),
     ):
         folder = SAMPLES / group
         inventory(group, (p.stem for p in folder.glob("*.cmd")), names)
@@ -105,7 +106,7 @@ def check_launchers():
             require(sample.is_file() and sample.stat().st_size, f"Missing or empty: {sample}")
             require(cmd.read_text(encoding="ascii").splitlines() == header + [start + args],
                     f"Unexpected launcher command: {cmd}")
-    return "6 launchers target sibling assets and local/session.py"
+    return "9 launchers target sibling assets and local/session.py"
 
 
 class Links(HTMLParser):
@@ -140,7 +141,8 @@ class Links(HTMLParser):
 
 def check_html(version):
     report = SAMPLES / "实测报告.html"
-    queue = set(SAMPLES.glob("*.html")) | {report}
+    stationary = SAMPLES / "静态服装实测.html"
+    queue = set(SAMPLES.glob("*.html")) | {report, stationary}
     pages, fragments, linked = {}, [], set()
     while queue:
         page = queue.pop()
@@ -157,8 +159,12 @@ def check_html(version):
         pages[page] = links.ids
         for value in re.findall(r"(?i)\burl\(\s*([^)]*?)\s*\)", source):
             links.urls.add(value.strip("'\""))
-        if page == report:
+        if page == stationary:
             require(f"Character Fit {version}" in source, f"Stale report, expected {version}")
+            require({"静态服装数据.json", "静态版双腿测试.json", "实测报告.html"} <= links.urls,
+                    "Missing static data or baseline")
+        if page == report:
+            require("Character Fit 0.3.0" in source, "The earlier knee benchmark must be labelled 0.3.0")
             require({"膝盖互动对照.html", "实测数据.json"} <= links.urls,
                     "Report missing interactive comparison or data link")
         for url in sorted(links.urls):
@@ -181,7 +187,7 @@ def check_html(version):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", default="0.3.0")
+    parser.add_argument("--version", default="0.4.0")
     version = parser.parse_args().version
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         parser.error("Expected --version X.Y.Z")

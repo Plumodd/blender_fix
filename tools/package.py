@@ -17,7 +17,7 @@ def _plugin_files(plugin):
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.level == 1:
                 names = [node.module] if node.module else [alias.name for alias in node.names]
-                pending.extend(plugin / (name + ".py") for name in names)
+                pending.extend(plugin / (name + ".py") for name in names if name != "bl_info")
         files.add(path)
     return sorted(files)
 
@@ -67,7 +67,7 @@ def package(root):
         if samples.is_dir():
             archive.extractall(samples / "local")
             shutil.copyfile(root / "tools/local_session.py", samples / "local/session.py")
-            for group, pattern in (("GLB", "*.glb"), ("绑定结果", "*.blend")):
+            for group, pattern in (("GLB", "*.glb"), ("绑定结果", "*.blend"), ("静态服装", "*.blend")):
                 for sample in (samples / group).glob(pattern):
                     if sample.is_file():
                         _launcher(sample)

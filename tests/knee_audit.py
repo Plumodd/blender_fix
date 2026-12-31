@@ -129,9 +129,16 @@ class Geometry:
         plans = rig.get("cf_knee_layers", {})
         count, rebuilt = int(rig.get("cf_knee_strips", 0)), int(rig.get("cf_knee_quads", 0))
         assert count == len(plans)
+        cloth = rig.get("cf_cloth_0")
+        split = cloth is not None and cloth.get("cf_original") == source
         if tags is None:
             assert strips is None and not count and not rebuilt and len(xyz) == n
             src = np.arange(n)
+            patch_ids = np.zeros(len(b.polygons), dtype=int)
+        elif not strips and split:
+            assert tags.domain == 'POINT' and tags.data_type == 'INT' and count == rebuilt == 0
+            src = _ints(tags.data)
+            assert src.min() >= 0 and src.max() < n
             patch_ids = np.zeros(len(b.polygons), dtype=int)
         else:
             assert strips and count > 0 and rebuilt > 0
@@ -167,6 +174,12 @@ class Geometry:
         # Compare the triangle-equivalent face budget per material, excluding
         # only the triangles actually replaced by a cylindrical patch.
         before = np.bincount(_ints(a.polygons, "material_index"), minlength=len(b.materials))
+        if split:
+            # Detached polygons are unchanged. Count them separately from
+            # the remeshed animation strips, retaining the full face budget.
+            assert np.all(_ints(cloth.data.polygons, "loop_total") == 3)
+            before -= np.bincount(_ints(cloth.data.polygons, "material_index"),
+                                  minlength=len(b.materials))
         outside = patch_ids == 0
         after = np.bincount(slots[outside], weights=degree[outside]-2, minlength=len(b.materials))
         assert np.array_equal(before - replaced, after)

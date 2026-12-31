@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Character Fit · 人体布线与绑定",
     "author": "Character Fit",
-    "version": (0, 3, 0),
+    "version": (0, 4, 0),
     "blender": (4, 5, 0),
     "location": "3D 视图 > N > 角色绑定",
     "description": "A / T 姿人体四边面模板拟合、Rigify 控制器、十指和面部蒙皮",
@@ -14,7 +14,7 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, IntProperty, PointerProperty
 from bpy.types import Operator, Panel, PropertyGroup
 
-from . import pipeline
+from . import garment_marks, pipeline, pose_tools, wardrobe
 
 
 class CF_Settings(PropertyGroup):
@@ -26,6 +26,8 @@ class CF_Settings(PropertyGroup):
     iterations: IntProperty(name="贴合迭代", default=8, min=1, max=20)
     knee_rings: BoolProperty(name="重建膝部环线", default=True,
         description="识别连续腿面后重新采样膝部四边面并插值 UV。需要保持原顶点编号时关闭")
+    static_clothes: BoolProperty(name="服装静置，留待解算", default=True,
+        description="把识别出的衣料分离到独立对象，保留原位和原拓扑。关闭后服装参与蒙皮和关节修形")
     include_selected: BoolProperty(name="绑定同选的衣服和分件", default=False,
         description="最后选中身体，让身体成为活动物体。其余选中网格复制后投射权重")
     eyes: BoolProperty(name="生成带瞳孔的眼球", default=True,
@@ -95,6 +97,10 @@ class CF_OT_guides(Operator):
 
 def _rig(context):
     obj = context.active_object
+    if obj and obj.get("cf_static"):
+        for other in context.view_layer.objects:
+            if other.type == 'ARMATURE' and other.get("cf_version") and obj in wardrobe.garments(other):
+                return other
     for candidate in (obj, obj.parent if obj else None, context.scene.cf_settings.last_rig):
         if (candidate and candidate.type == 'ARMATURE' and candidate.get("cf_version")
                 and candidate.name in context.view_layer.objects):
@@ -146,6 +152,67 @@ class CF_OT_pose(Operator):
         return {'FINISHED'}
 
 
+class CF_OT_preview(Operator):
+    bl_idname = "character_fit.preview"
+    bl_label = "切换服装预览"
+    bl_description = "只改变当前视图层的显示，保留当前姿势、原始物体和渲染选择"
+    bl_options = {'UNDO'}
+    mode: EnumProperty(items=[
+        ('ALL', "含服装", "身体随动，衣服独立留在原位"),
+        ('BODY', "仅身体", "查看实际绑定的部分，原服装下可能没有完整身体"),
+        ('CLOTH', "仅服装", "查看分离的衣物，保留当前身体姿势"),
+        ('PROXY', "动作替身", "只预览完整拟合模板，替身默认不渲染，未启用碰撞"),
+    ], options={'SKIP_SAVE'})
+
+    @classmethod
+    def poll(cls, context):
+        rig = _rig(context)
+        return bool(context.mode in {'OBJECT', 'POSE'} and rig
+                    and rig.get("cf_visible") and rig.get("cf_cloth_count"))
+
+    def execute(self, context):
+        rig = _rig(context)
+        if self.mode == 'PROXY' and not rig.get("cf_pose_proxy"):
+            self.report({'WARNING'}, "没有可用的动作替身。")
+            return {'CANCELLED'}
+        if context.mode == 'OBJECT' and context.active_object != rig:
+            for obj in context.selected_objects:
+                obj.select_set(False)
+            rig.select_set(True)
+            context.view_layer.objects.active = rig
+        wardrobe.view(rig, context.view_layer, self.mode)
+        return {'FINISHED'}
+
+
+class CF_OT_select_clothes(Operator):
+    bl_idname = "character_fit.select_clothes"
+    bl_label = "选中静态服装"
+    bl_description = "切至物体模式，选中已分离的衣物，保留当前姿势，不添加模拟"
+    bl_options = {'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return CF_OT_preview.poll(context)
+
+    def execute(self, context):
+        rig = _rig(context)
+        pieces = [obj for obj in wardrobe.garments(rig) if obj.name in context.view_layer.objects
+                  and not obj.hide_select and not obj.hide_viewport]
+        if not pieces:
+            self.report({'WARNING'}, "当前视图层没有可选的服装。")
+            return {'CANCELLED'}
+        if context.mode == 'POSE':
+            bpy.ops.object.mode_set(mode='OBJECT')
+        wardrobe.view(rig, context.view_layer, 'CLOTH')
+        for obj in context.selected_objects:
+            obj.select_set(False)
+        for obj in pieces:
+            obj.select_set(True)
+        context.view_layer.objects.active = pieces[0]
+        context.scene.cf_settings.last_rig = rig
+        return {'FINISHED'}
+
+
 class CF_PT_setup(Panel):
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
@@ -155,10 +222,19 @@ class CF_PT_setup(Panel):
     def draw(self, context):
         layout = self.layout
         cfg = context.scene.cf_settings
+        if context.mode == 'EDIT_MESH':
+            garment_marks.draw(layout, context)
+            if not cfg.static_clothes:
+                layout.label(text="回物体模式开启「服装静置」生效", icon='INFO')
+            return
         if context.mode != 'OBJECT':
-            layout.label(text="切回物体模式可生成或校准", icon='INFO')
             if context.mode == 'POSE' and _rig(context):
-                layout.label(text="调膝位请先对照原件，再识别定位点")
+                layout.label(text="姿态模式 · 在下方单选手脚", icon='POSE_HLT')
+            else:
+                layout.label(text="切回物体模式可生成或校准", icon='INFO')
+            return
+        if context.active_object and context.active_object.get("cf_static"):
+            layout.label(text="已选静态服装 · 另行设置解算", icon='MOD_CLOTH')
             return
         layout.label(text="A / T 姿 · 面朝 −Y · Z 向上")
         if cfg.guides:
@@ -171,7 +247,10 @@ class CF_PT_setup(Panel):
         layout.prop(cfg, "mode", expand=True)
         selected = cfg.guides.get("cf_source") if cfg.guides else context.active_object
         dressed = pipeline.costume.supported(selected)
-        if cfg.mode == 'AUTO' and pipeline.costume.prefer_copy(selected):
+        if (cfg.mode == 'AUTO' and cfg.static_clothes and selected
+                and selected.type == 'MESH' and wardrobe.marked(selected)):
+            layout.label(text="按手动分区保留原身体表面", icon='FACESEL')
+        elif cfg.mode == 'AUTO' and pipeline.costume.prefer_copy(selected):
             if dressed:
                 layout.label(text="服装分层 · 保护 UV 和表情区", icon='UV')
             elif pipeline.costume.layered(selected):
@@ -181,14 +260,24 @@ class CF_PT_setup(Panel):
         elif cfg.mode != 'KEEP':
             layout.label(text="新 UV 和灰模材质 · 13,378 四边面", icon='UV')
             if dressed:
-                layout.label(text="仅生成人体，不含原服饰", icon='ERROR')
+                layout.label(text="使用人体模板，角色细节会变化", icon='INFO')
+                if cfg.static_clothes:
+                    layout.label(text="模板与原位衣服可能相交", icon='ERROR')
             layout.prop(cfg, "eyes")
         else:
             layout.label(text="保留原 UV、材质和形态键", icon='UV')
+        layout.prop(cfg, "static_clothes")
+        if cfg.static_clothes:
+            if cfg.mode == 'KEEP':
+                layout.label(text="服装分离后顶点编号会变化", icon='INFO')
+            if not cfg.guides:
+                garment_marks.draw(layout, context)
         if not cfg.guides:
-            layout.prop(cfg, "include_selected")
+            layout.prop(cfg, "include_selected",
+                        text="同选网格也静置" if cfg.static_clothes else "绑定同选的衣服和分件")
             if cfg.include_selected:
-                layout.label(text="最后选中身体，其他网格转权重")
+                layout.label(text="最后选中身体，其余网格静置" if cfg.static_clothes
+                             else "最后选中身体，其他网格转权重")
         layout.prop(cfg, "iterations", slider=True)
         fallback = cfg.guides and cfg.guides.get("cf_method") == 'SURFACE'
         if fallback and pipeline.costume.layered(selected) and cfg.mode != 'RETOPO':
@@ -220,7 +309,7 @@ class CF_PT_animate(Panel):
 
     @classmethod
     def poll(cls, context):
-        return _rig(context) is not None
+        return context.mode in {'OBJECT', 'POSE'} and _rig(context) is not None
 
     def draw(self, context):
         layout = self.layout
@@ -228,6 +317,26 @@ class CF_PT_animate(Panel):
         pose = rig.pose.bones
         visible = rig.get("cf_visible", True)
         layout.label(text=rig.name, icon='ARMATURE_DATA')
+        if visible:
+            pose_tools.draw(layout, context, rig)
+        if visible and rig.get("cf_cloth_count"):
+            box = layout.box()
+            box.label(text=f"静态服装 · {rig['cf_cloth_faces']:,} 面", icon='MOD_CLOTH')
+            current = rig.get("cf_preview", "ALL")
+            grid = box.grid_flow(columns=2, even_columns=True, align=True)
+            for key, label in (('ALL', "含服装"), ('CLOTH', "仅服装"),
+                               ('BODY', "仅身体"), ('PROXY', "动作替身")):
+                if key != 'PROXY' or rig.get("cf_pose_proxy"):
+                    grid.operator("character_fit.preview", text=label, depress=key == current).mode = key
+            box.operator("character_fit.select_clothes", icon='RESTRICT_SELECT_OFF')
+            if current == 'PROXY':
+                box.label(text="预览替身 · 未启用碰撞和渲染")
+            elif current == 'BODY':
+                box.label(text="原服装下面可能缺面", icon='INFO')
+            elif current == 'CLOTH':
+                box.label(text="只看衣物 · 未启动解算")
+            else:
+                box.label(text="仅身体随动 · 衣服留在原位")
         if rig.get("cf_method") == "GROUPS":
             layout.label(text="按几何分组推断 · 请检查服饰", icon='INFO')
         if context.mode == 'OBJECT':
@@ -273,7 +382,9 @@ class CF_PT_animate(Panel):
                 layout.prop(group, "is_visible", text=name[5:] + "控制器")
 
 
-CLASSES = (CF_Settings, CF_OT_build, CF_OT_guides, CF_OT_show, CF_OT_pose,
+CLASSES = (CF_Settings, CF_OT_build, CF_OT_guides, CF_OT_show, CF_OT_pose, CF_OT_preview,
+           CF_OT_select_clothes,
+           *pose_tools.CLASSES, *garment_marks.CLASSES,
            CF_PT_setup, CF_PT_animate)
 
 

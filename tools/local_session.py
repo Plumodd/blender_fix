@@ -87,6 +87,10 @@ def _frame():
         if ctx.mode == 'OBJECT':
             ctx.view_layer.objects.active = rig
             bpy.ops.character_fit.pose()
+        if (ctx.mode == 'POSE' and ctx.active_object == rig and rig.get("cf_static_clothes")
+                and not ctx.selected_pose_bones and hasattr(bpy.types, "CHARACTER_FIT_OT_select_control")
+                and bpy.ops.character_fit.select_control.poll()):
+            bpy.ops.character_fit.select_control(part='FOOT_L')
         body = rig.get("cf_body")
     else:
         body = ctx.active_object

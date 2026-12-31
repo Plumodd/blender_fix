@@ -31,6 +31,8 @@ class Patch:
     band: object = None
     layers: tuple = ()
     fairing: tuple = ()
+    reserve_band: bool = False
+    compress_calf: bool = False
 
 
 def _unit(x):
@@ -72,7 +74,8 @@ def _frame(rig, side):
     return knee, np.stack([front, rear, up]), length, angle
 
 
-def _region(body, rig, xyz, rows, kinds, side, reference=None, sectors=0):
+def _region(body, rig, xyz, rows, kinds, side, reference=None, sectors=0,
+            clearance=(False, False)):
     pivot, frame, length, rest_angle = _frame(rig, side)
     if (length < 1.e-5 or frame[0, 0] < .75 or frame[2, 2] < .88
             or rest_angle > math.radians(20.)):
@@ -137,7 +140,8 @@ def _region(body, rig, xyz, rows, kinds, side, reference=None, sectors=0):
     ids = ids[through & (rho[ids] < 2.45*radius)]
     # Extreme flexion with a trouser cuff can put the lower calf in contact
     # beyond mid-shin. Keep the smaller skin patch on all other profiles.
-    if knee_cuff.prepare(body, xyz, rows, kinds, side, pivot, frame, length, radius, ids) is None:
+    if not clearance[1] and knee_cuff.prepare(
+            body, xyz, rows, kinds, side, pivot, frame, length, radius, ids) is None:
         ids = ids[np.abs(z[ids]) < .5*length]
     if not len(ids):
         return None
@@ -206,7 +210,31 @@ def _region(body, rig, xyz, rows, kinds, side, reference=None, sectors=0):
     # Below three sectors per quadrant the stencil can bridge both walls.
     fairing = _fold_sides(pos, trim, root) if sectors >= 12 else ()
     return Patch(side, radius, length/radius, root, rest_angle, frame, ids,
-                 pos, np.asarray(weights), np.asarray(mix), trim, surface, band, layers, fairing)
+                 pos, np.asarray(weights), np.asarray(mix), trim, surface, band, layers, fairing,
+                 *clearance)
+
+
+def preserve_clearance(body, rig, xyz, rows, profile, detached):
+    """Measure rest-space clearance before taking off a band or rolled hem.
+
+    The shin may touch the thigh far beyond the knee itself. Keep the body
+    side of that modelling decision after splitting the fabric. No cloth
+    vertices, live references or animation channels are retained.
+    """
+    kinds = np.array([costume_skin._category(n) for n in profile.materials])[profile.labels]
+    if not np.any(detached & np.isin(kinds, ("leg", "accessory", "body"))):
+        return
+    profile.clearance = {}
+    for side in (".L", ".R"):
+        # _region replaces rows while fitting the hinge. Never write those
+        # provisional weights back into the final body.
+        patch = _region(body, rig, xyz, list(rows), kinds, side)
+        if patch is None:
+            continue
+        band = patch.band is not None and np.any(detached[patch.band.ids])
+        cuff = any(name == "cuff" and np.any(detached[part.ids]) for name, part in patch.layers)
+        if band or cuff:
+            profile.clearance[side] = bool(band), bool(cuff)
 
 
 def _offsets(patch, angle):
@@ -221,7 +249,7 @@ def _offsets(patch, angle):
         transform[j] = _transform(angle, w, 0., 1.)
         goal = _transform(angle, w, 0., q) * p
         lateral, folded = _goal(angle, point, goal, patch.root, patch.length)
-        if patch.band is not None:
+        if patch.band is not None or patch.reserve_band:
             reserve = (_smooth((angle-114.)/21.) * _smooth((y-.03)/.67)
                        * _smooth((abs(z)-1.47)/.85) * _smooth((.50*patch.length-abs(z))/.84))
             folded += 1j*math.copysign(.09*reserve, z)
@@ -243,7 +271,7 @@ def _offsets(patch, angle):
         motion = target - patch.pos
         offset = (mass @ motion[domain] - motion[sites]) * strength * _smooth((angle-25.)/55.)
         target[sites] += offset / np.sqrt(1. + (np.linalg.norm(offset, axis=1, keepdims=True)/.28)**2)
-    if any(name == "cuff" for name, _ in patch.layers):
+    if patch.compress_calf or any(name == "cuff" for name, _ in patch.layers):
         target[:, 2] += knee_cuff.compression(angle, patch.pos, patch.length)
     if pressure and patch.surface:
         skin = BVHTree.FromPolygons(target.tolist(), patch.surface, all_triangles=True)
@@ -336,7 +364,9 @@ def correct(body, rig, xyz, rows, profile):
     kinds = np.array([costume_skin._category(n) for n in profile.materials])[profile.labels]
     references = getattr(profile, "knee_reference", {})
     sectors = getattr(profile, "knee_sectors", {})
-    patches = [_region(body, rig, xyz, rows, kinds, side, references.get(side), sectors.get(side, 0))
+    clearance = getattr(profile, "clearance", {})
+    patches = [_region(body, rig, xyz, rows, kinds, side, references.get(side), sectors.get(side, 0),
+                       clearance.get(side, (False, False)))
                for side in (".L", ".R")]
     if not any(patches):
         return

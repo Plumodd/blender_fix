@@ -3,7 +3,7 @@
 Set BLENDER_USER_SCRIPTS and BLENDER_USER_CONFIG to separate new directories
 under this repo's work/ before running Blender:
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
-    -P tests/archive_install.py -- releases/0.3.0/CharacterFit-0.3.0.zip
+    -P tests/archive_install.py -- releases/0.4.0/CharacterFit-0.4.0.zip
 """
 from math import radians
 import os
@@ -107,6 +107,7 @@ version = ".".join(map(str, character_fit.bl_info["version"]))
 assert archive.name == f"CharacterFit-{version}.zip"
 assert bpy.context.scene.cf_settings.mode == 'AUTO'
 assert bpy.context.scene.cf_settings.knee_rings
+assert bpy.context.scene.cf_settings.static_clothes
 assert bpy.ops.character_fit.build.poll()
 assert len(character_fit.pipeline.fitting.load_template()["coords"]) == 13380
 sample = root / "MMD实测" / "GLB" / "桑多涅.glb"
@@ -127,6 +128,10 @@ if sample.exists():
     rig = bpy.context.active_object
     assert rig["cf_version"] == version and rig["cf_mode"] == "COSTUME"
     body = rig["cf_body"]
+    garment = rig["cf_cloth_0"]
+    assert garment.get("cf_original") == source and len(garment.data.polygons)
+    assert not garment.modifiers and not garment.parent and not garment.constraints
+    assert not garment.data.shape_keys.animation_data and garment.data != source.data
     assert rig["cf_src_0"] == source and body != source and body.data != source.data
     assert source_state(source) == before
     geometry = Geometry(source, body, rig)
@@ -136,8 +141,28 @@ if sample.exists():
     assert source_state(source) == before
     assert rig["cf_digit_hands"] == 2 and len(rig["cf_face_keys"]) == 4
     assert bpy.ops.character_fit.pose() == {'FINISHED'}
+    assert bpy.ops.character_fit.select_control(part='FOOT_L') == {'FINISHED'}
+    assert bpy.context.active_pose_bone.name == 'foot_ik.L'
+    assert bpy.ops.character_fit.preview(mode='PROXY') == {'FINISHED'}
+    assert rig["cf_pose_proxy"].visible_get() and not garment.visible_get()
+    assert bpy.ops.character_fit.preview(mode='ALL') == {'FINISHED'}
+    assert not rig["cf_pose_proxy"].visible_get() and garment.visible_get()
+    assert bpy.ops.character_fit.select_clothes() == {'FINISHED'}
+    assert bpy.context.mode == 'OBJECT' and bpy.context.active_object == garment
+    assert not body.visible_get() and not garment.hide_render
+    assert bpy.ops.character_fit.preview(mode='ALL') == {'FINISHED'}
+    assert body.visible_get() and bpy.context.active_object == rig
     print("Installed ZIP built and entered pose mode, 28 native knee drivers passed", geometry.stats)
-    bpy.ops.object.mode_set(mode='OBJECT')
+    assert bpy.ops.character_fit.show() == {'FINISHED'}
+    assert bpy.context.active_object == source
+    bpy.context.scene.cf_settings.static_clothes = False
+    assert bpy.ops.character_fit.build() == {'FINISHED'}
+    combined = bpy.context.active_object
+    assert not combined.get("cf_cloth_count") and combined != rig
+    check_correctives(combined, combined["cf_body"], source.data.shape_keys)
+    assert Geometry(source, combined["cf_body"], combined).stats["cf_knee_strips"] >= 2
+    assert source_state(source) == before
+    print("Combined skinning compatibility path passed")
 else:
     print("Skipping costume build and knee checks, missing sample", sample)
 assert bpy.ops.preferences.addon_disable(module="character_fit") == {'FINISHED'}

@@ -325,16 +325,23 @@ if __name__ == '__main__':
     assert bpy.app.background and GAP > 0.
     args = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
     rings, trial = '--rings' in args, '--trial' in args
-    assert not (rings and trial)
+    static = '--static' in args
+    assert sum((rings, trial, static)) <= 1
     filename = 'driver-check-rings.json' if rings else 'driver-check.json'
+    if static:
+        filename = 'driver-check-static.json'
     report = {"blender": bpy.app.version_string, "trial": trial, "autoexec": False,
               "rings": rings, "knots": list(KNOTS), "epsilon_deg": EPS, "models": {}, "passed": False}
     try:
         for index, name in enumerate(MODELS):
-            file = OUT / f"new{index}.blend" if trial else DATA / '绑定结果' / (name + '.blend')
+            folder = DATA / ('静态服装' if static else '绑定结果')
+            file = OUT / f"new{index}.blend" if trial else folder / (name + '.blend')
             if rings:
                 file = OUT / f"ring{index}.blend"
             report["models"][name] = check(file, legacy=trial)
+            if static:
+                import hashlib
+                report.setdefault("sha256", {})[name] = hashlib.sha256(file.read_bytes()).hexdigest()
         report["passed"] = True
     except Exception as exc:
         report["failure"] = f"{name}: {type(exc).__name__}: {exc}"

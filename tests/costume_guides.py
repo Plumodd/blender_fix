@@ -72,6 +72,7 @@ def check():
     source = load("桑多涅")
     settings = ctx.scene.cf_settings
     assert settings.mode == 'AUTO' and settings.knee_rings and source.visible_get()
+    settings.static_clothes = False
     before = snapshot(source)
     assert bpy.ops.character_fit.guides() == {'FINISHED'}
     group = settings.guides

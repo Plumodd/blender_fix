@@ -260,6 +260,7 @@ if __name__ == "__main__":
                 img.name = f"Image.{k:03d}"
             CTX.view_layer.update()
         assert CTX.scene.cf_settings.mode == 'AUTO'
+        CTX.scene.cf_settings.static_clothes = False
         CTX.scene.cf_settings.knee_rings = not keep_indices
         with capture_weights() as captured:
             t0 = time.perf_counter()
