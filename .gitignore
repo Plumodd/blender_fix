@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+*.blend[0-9]*
+/work/
+/dist/
+/MMD实测/
+/releases/

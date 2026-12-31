@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Character Fit <!--version--> · MMD 膝部与绑定实测</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#183039;--sub:#4b6269;--accent:#086b61;--line:#c9d6d3;--wash:#e6efeb}
+body{margin:0;background:#f6f8f6;color:var(--ink);font:15px/1.75 "Segoe UI","Microsoft YaHei",sans-serif}
+main{width:min(1220px,92%);margin:auto;padding:26px 0 50px}
+header,footer,.title{display:flex;justify-content:space-between;gap:14px;align-items:center}
+header,footer{font-size:13px;color:var(--sub)}
+header{border-bottom:1px solid var(--line);padding-bottom:12px}
+header strong{letter-spacing:.05em}
+strong,a{color:var(--accent)}
+a{text-underline-offset:3px}
+h1,h2,h3,p,figure{margin:0}
+h1{font-size:clamp(26px,3vw,37px);letter-spacing:-.035em;line-height:1.35}
+h2{font-size:22px;letter-spacing:-.02em;line-height:1.45;margin-bottom:12px}
+h3{font-size:17px;margin-bottom:10px}
+.chapter{margin-top:30px;padding-top:24px;border-top:1px solid var(--line)}
+.title{padding:23px 0 18px}
+.title h2{margin:0}
+.caption,.note,.details p{color:var(--sub);font-size:14px}
+.note{margin:12px 0}
+.caption{margin-top:6px}
+.primary{display:inline-block;text-decoration:none;white-space:nowrap;color:#fff;background:var(--accent);padding:9px 16px;border-radius:6px;font-weight:600}
+.primary:hover{background:#07554d}
+.hero{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(375px,1fr);gap:clamp(20px,2.4vw,34px);align-items:center}
+.hero>*,.details>*,.measure>*{min-width:0}
+.hero h2{font-size:20px;margin-bottom:5px}
+.hero strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+.hero .note:last-child{margin-bottom:0}
+figure img{display:block;width:100%;height:auto;border-radius:9px}
+figure a{display:block;cursor:zoom-in}
+.side img{border:1px solid var(--line)}
+figcaption{padding-top:8px;font-size:13px;color:var(--sub)}
+table{border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+td,th{text-align:right;border-bottom:1px solid #d7dfdc;padding:10px 9px}
+th:first-child{text-align:left}
+thead{font-size:13px;color:var(--sub);background:var(--wash)}
+tbody th{font-weight:600}
+.scroll{overflow-x:auto}
+.averages{font-size:14px}
+.averages td,.averages th{padding:8px 7px}
+.averages tr:nth-child(2) *{color:var(--accent);font-weight:700;background:#e1f1e9}
+.angles{font-size:14px}
+.angles thead tr:first-child th[colspan],.angles thead tr:last-child th{text-align:center}
+.angles td:nth-child(3n),.angles thead th[colspan],.angles thead tr:last-child th:nth-child(3n+1){border-left:1px solid var(--line)}
+.angles td:nth-child(3n+1){font-weight:600;color:var(--accent)}
+.angles tbody tr:hover,.data tbody tr:hover{background:#edf3f0}
+.data td:nth-child(8){font-weight:700;color:var(--accent)}
+.rejected{color:#91561f}
+details{border-top:1px solid var(--line);margin-top:18px}
+summary{cursor:pointer;color:var(--accent);padding:12px 0;font-weight:600}
+.details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:16px}
+.details section{border-top:2px solid #4c7774;padding-top:12px}
+.details p{margin-top:10px;font-size:13px}
+.measure{display:grid;grid-template-columns:1fr 1fr;gap:5px 16px;font-size:13px}
+.meter{display:grid;grid-template-columns:2.5em minmax(0,1fr) 3.2em;align-items:center}
+.meter b{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+meter{width:100%;height:11px}
+meter::-webkit-meter-optimum-value{background:#2b867e}
+meter::-webkit-meter-bar{border:0;background:#dbe3df}
+.checks p+p{margin-top:9px}
+.gallery .title{padding:0 0 14px}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+button{border:0;border-radius:5px;cursor:pointer;color:#30434b;background:#e1e9e5;font:inherit;font-size:14px;padding:6px 12px}
+button[aria-pressed=true]{color:#fff;background:var(--accent)}
+button:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+.gallery img{height:min(47vw,565px);object-fit:contain;background:#3d4350}
+code{background:#e4eae6;font-size:14px;padding:2px 5px;border-radius:4px}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #278c83;outline-offset:3px}
+footer{border-top:1px solid var(--line);margin-top:24px;padding:16px 0}
+@media(max-width:970px){
+ .hero,.details{grid-template-columns:1fr}
+ .hero{gap:16px}.title{align-items:flex-start;flex-direction:column}
+ .details{gap:16px}.details p br{display:none}
+}
+@media(max-width:600px){
+ main{padding-top:15px}header,footer{flex-wrap:wrap;gap:4px;font-size:12px}
+ .title{padding:16px 0 13px;gap:10px}.chapter{margin-top:22px;padding-top:18px}
+ h2{font-size:20px}button{font-size:13px;padding:6px 8px}
+ .averages{font-size:13px}.averages th,.averages td{padding:7px 4px}
+ .gallery img{height:53vw}.details p br{display:block}
+}
+@media print{
+ body{background:#fff;font-size:12px}main{width:100%}
+ .hero{grid-template-columns:1fr}.side{max-width:80%;margin:auto}
+ figure,table,.details section{break-inside:avoid}
+ .scroll{overflow:visible}td,th,.averages td,.averages th{font-size:10px;padding:4px}
+ nav,.primary{display:none}
+}
+</style>
+</head>
+<body>
+<main>
+<header><strong>CHARACTER FIT　/　<!--version--></strong><span>Blender <!--blender-->　·　MMD 本地实测</span></header>
+<div class="title">
+  <div><h1>屈膝对照与角色绑定实测</h1>
+  <p class="caption">桑多涅右膝 · 袜层正交侧视 · 以 mmd2max V5 深屈膝结果为参照</p></div>
+  <a class="primary" href="膝盖互动对照.html">拖动比较 49 档屈膝角度 →</a>
+</div>
+<div class="hero">
+  <figure class="side">
+    <a href="对照图/右膝侧视.png" title="打开侧视原图"><img src="对照图/右膝侧视.png" alt="桑多涅右膝侧视，上中下三行依次为插件 0.2、0.3 和 3ds Max V5"></a>
+    <figcaption>点击图片看原图。互动页可同步旋转、缩放和切换角度，右侧可切换连续环线与保留原顶点两种模式。</figcaption>
+  </figure>
+  <section>
+    <h2>与 V5 的侧影差异</h2>
+    <p>膝窝开口的平均绝对差，0.2 原版为 <!--gap-before--> mm，0.3 新环线为 <strong><!--gap-after--> mm</strong>，保留原顶点为 <!--gap-keep--> mm。<!--finding--></p>
+    <p class="note">下表汇总 <!--angle-count--> 个实测角度的平均绝对差，单位为毫米。数值越小，侧影越接近 V5。</p>
+    <div class="scroll"><table class="averages" aria-label="三个版本与 V5 的平均绝对差，单位为毫米">
+    <thead><tr><th>测量项</th><th>0.2 原版</th><th>0.3 环线</th><th>0.3 保留索引</th></tr></thead>
+    <tbody><!--max-table--></tbody>
+    </table></div>
+    <p class="note">三组数据均以膝关节为中心，按 Max 的静置胫骨长度（<!--scale--> mm）等比换算。Max 实际屈膝角 ≈ 附加旋转角 ＋ 2.56°，Blender 按实际夹角配对。</p>
+    <p class="note">膝窝开口取侧视投影中两侧轮廓之间可见的背景宽度。这个量不能判断三维表面是否接触或穿透。</p>
+  </section>
+</div>
+<details>
+  <summary>展开 <!--angle-count--> 个角度的轮廓与开口明细</summary>
+  <div class="scroll"><table class="angles" aria-label="逐角度平均绝对差，单位为毫米">
+    <thead><tr><th rowspan="2">Max 附加旋转</th><th rowspan="2">实际屈膝</th>
+    <th colspan="3">膝前轮廓 · mm</th><th colspan="3">膝窝开口 · mm</th><th colspan="3">小腿肚 · mm</th></tr>
+    <tr><th>原版</th><th>环线</th><th>保留索引</th><th>原版</th><th>环线</th><th>保留索引</th><th>原版</th><th>环线</th><th>保留索引</th></tr></thead>
+    <tbody><!--angles--></tbody>
+  </table></div>
+  <p class="note">先在每个角度分别测量膝前 37 个截面、膝窝 11 个截面和小腿 39 个截面，求与 V5 的平均绝对差。总表对各角度等权平均。数据包含静置时两套骨架的定位差异。</p>
+</details>
+
+<section class="chapter">
+  <h2>与 V5 的三维表面距离</h2>
+  <p>从 49 档中取与 Max 匹配的 13 档。以膝为中心，按各自静置胫长统一尺度，取半径为胫长 45% 以内的袜面三角形，每面采样 12 点，双向测量到另一侧网格的最近距离。单位为毫米。</p>
+  <div class="scroll"><table aria-label="双向表面距离，毫米">
+    <thead><tr><th>测量项</th><th>0.2 原版</th><th>0.3 环线</th><th>0.3 保留索引</th></tr></thead>
+    <tbody><!--surface--></tbody>
+  </table></div>
+  <p class="note">按变形后的面面积加权，两个方向和各姿势等权。P95 为合并样本的加权第 95 百分位。折叠处的最近点可能在褶皱对面，距离无法判定穿插。<a href="三维表面距离.json">逐项数据</a></p>
+</section>
+
+<section class="chapter">
+  <h2>左膝布线与顶点编号</h2>
+  <figure>
+    <a href="对照图/膝部布线.png" title="打开线框原图"><img src="对照图/膝部布线.png" alt="桑多涅左膝袜层从三角面重建为四边面，再屈膝 90 度"></a>
+    <figcaption>同一角色左膝袜层、同一截取范围。左图为原始 358 个三角面，中图为重建后的 258 个四边面、0 个三角面，其中 218 个四边面属于重建片。右图为屈膝 90°。这段网格的 13 排中有 11 排形成连续完整的环线。</figcaption>
+  </figure>
+  <p><a href="对照图/屈膝线框对照.png">查看右膝在站姿、90° 和 130° 下的新旧线框</a>。右膝 0.2 版的同一范围有 164 个四边面、30 个三角面。</p>
+  <p class="note"><strong>需要连续环线时</strong>，保留默认的「重建膝部环线」。插件在膝部局部重新采样顶点，并从原三角面插值 UV。采样区以外的原顶点坐标、面角 UV 和原形态键坐标保持不变，顶点编号可能变化。</p>
+  <p><strong>需要原顶点编号时</strong>，在生成前关闭「重建膝部环线」。屈膝修正仍生效，相邻三角面仍可能合并。依赖原始面序的流程请选「保留原网格」。</p>
+</section>
+
+<section class="chapter checks">
+  <h2>控制器和局部自交</h2>
+  <p><strong>第一次摆姿势</strong>　在中间的 3D 视图进入 Pose Mode，按 Alt+A 取消多选。把左腿设为 IK（0），单击左脚外框，核对左上角为 foot_ik.L，依次按 G、Z、0.2、回车。用小键盘 3 侧看。按 Alt+G 复位选中控制器的位移。移整只手选 hand_ik.L。CF-palm.middle.L 锁定平移，只能旋转。</p>
+  <p><strong>屈膝驱动</strong>　<!--drivers--></p>
+  <p><strong>同层自交</strong>　三份默认绑定重新打开后，每侧膝从 5° 到 150° 每 5° 测一次，每侧肘从 15° 到 120° 每 15° 测一次。共 3 ×（2 × 30 ＋ 2 × 8）＝ <!--samples--> 个姿势，关节附近同材质层内的非相邻面未检出新增自交。</p>
+  <p class="note"><!--neutral-->这些检查只覆盖采样姿势和关节附近的局部网格，无法排除跨材质穿插、两个采样角之间的碰撞或全身组合动作中的穿模。</p>
+  <!--cloth-->
+</section>
+
+<section class="chapter gallery">
+  <div class="title">
+    <h2>从无骨网格到角色控制器</h2>
+    <nav aria-label="切换实测图片">
+      <button aria-pressed="true" data-text="从左到右为少女、桑多涅、林尼。三人的手臂使用 FK，脚使用 IK。">姿势测试</button>
+      <button aria-pressed="false" data-text="三份绑定回到静置位置。导入后已逐项比对输入 GLB 的顶点、面角 UV、材质和顶点形态键。">原始站姿</button>
+      <button aria-pressed="false" data-text="在 GLB 文件夹双击角色同名的 .cmd，启动后按「一键布线并绑定」。">从头生成</button>
+      <button aria-pressed="false" data-text="在「绑定结果」双击角色同名的 .cmd，进入姿态模式。选中手脚目标按 G 移动，选中 FK 骨骼按 R 旋转。">绑定界面</button>
+    </nav>
+  </div>
+  <figure><a href="对照图/姿势测试.png" title="打开实测原图"><img src="对照图/姿势测试.png" alt="姿势测试"></a>
+  <figcaption aria-live="polite">从左到右为少女、桑多涅、林尼。三人的手臂使用 FK，脚使用 IK。</figcaption></figure>
+  <noscript><a href="对照图/原始站姿.png">原始站姿</a>　<a href="对照图/从头生成.png">从头生成</a>　<a href="对照图/绑定界面.png">绑定界面</a></noscript>
+  <p class="note">三份 PMX 先转成没有骨架、蒙皮权重和动画的 GLB。插件独立生成骨架，测试脚本随后读取原 PMX 比对。每个角色分别测试手脚 IK、肘膝 FK、十指、转头、视线和四个表情。示例调亮了基础色贴图，工程保存时处于静置姿势，未写入动画。</p>
+</section>
+
+<section class="chapter">
+  <h2>网格变化与关节偏差</h2>
+  <div class="scroll"><table class="data" aria-label="默认绑定的网格变化、关节偏差和生成用时">
+  <thead><tr><th>角色</th><th>输入 → 输出顶点</th><th>原三角面</th><th>输出四边面</th><th>余三角面</th><th>四边面占比</th><th>原形态键</th><th>原名 mm</th><th>匿名 mm</th><th>用时</th></tr></thead>
+  <tbody><!--table--></tbody></table></div>
+  <p class="note">四边面占比按输出面数计算。膝部重建区外，插件避开 UV 缝、材质边界、硬边和表情变形区，合并适合的相邻三角面。用时为原材质名下的一次生成，未计导入、保存和测试。</p>
+  <p>关节偏差取最终骨架左右各六个关节起点到原 PMX 对应点的三维距离。上表取 12 点均值。匿名测试保留材质分组和表情键，隐去对象、材质与贴图名称。下图采用原名测试结果，标尺上限为 25 mm。</p>
+  <div class="details"><!--detail--></div>
+</section>
+
+<section class="chapter">
+  <h2>材质分组对关节定位的影响</h2>
+  <p>0.1 版只看外轮廓，少女的双腿无法分开，林尼的手臂截面中断，桑多涅生成后的关节平均偏差为 <!--baseline--> mm。新版先根据材质和相连的网格块区分身体、服装与装饰，再沿身体截面定位关节。</p>
+  <p class="note">下表单独比较生成骨架前的 12 个定位点，单位为毫米。未能定位的模型不计入误差。</p>
+  <div class="scroll"><table aria-label="生成骨架前的平均定位误差，单位为毫米">
+    <thead><tr><th>角色</th><th>原材质名</th><th>匿名，关闭分组推断</th><th>匿名，开启分组推断</th></tr></thead>
+    <tbody><!--landmarks--></tbody>
+  </table></div>
+  <p class="note">跨中线鞋饰按相连网格块分配到对应脚部，抬脚测试要求对侧脚部最大误移小于 0.2 mm。衣服与身体焊接、缺少独立分组的输入仍需检查定位点。本次未运行神经网络。</p>
+</section>
+<section class="chapter">
+  <h2>适用范围</h2>
+  <p>三例均参与了开发校准，其中两例比例相近。V5 侧影对照只测桑多涅右膝袜层。其他体型、服装及极限动作仍需逐项检查。头发和披风采用骨骼跟随，未重建 PMX 刚体、碰撞、布料动力学、球面贴图和 Toon 效果。GLB 仅保留顶点形态键。</p>
+</section>
+<footer><span>样本与截图仅供本机实测，未包含在安装包内。请遵守原角色授权。</span><a href="实测数据.json">查看逐项测试记录</a></footer>
+</main>
+<script>
+const buttons=document.querySelectorAll('.gallery nav button');
+const photo=document.querySelector('.gallery img');
+for(const button of buttons)button.addEventListener('click',()=>{
+  for(const entry of buttons)entry.setAttribute('aria-pressed',String(button===entry));
+  photo.alt=button.textContent;
+  photo.src='对照图/'+photo.alt+'.png';
+  photo.parentElement.href=photo.src;
+  document.querySelector('.gallery figcaption').textContent=button.dataset.text;
+});
+</script>
+</body>
+</html>
